@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sc_night_background">#090B12</color>
+    <color name="sc_night_surface">#191B22</color>
+    <color name="sc_night_raised">#292C34</color>
+    <color name="sc_night_high">#363943</color>
+    <color name="sc_night_line">#515761</color>
+    <color name="sc_night_text">#F4F8FF</color>
+    <color name="sc_night_subtext">#B5BAC7</color>
+    <color name="sc_night_primary">#AFBBFF</color>
+    <color name="sc_night_primary_dark">#5865FF</color>
+    <color name="sc_night_purple">#B969FF</color>
+    <color name="sc_night_cyan">#21EFFF</color>
+    <color name="sc_night_playhead">#88EBFF</color>
+    <color name="sc_night_timeline">#10151F</color>
+    <color name="sc_night_grid">#303B4B</color>
+    <color name="sc_night_drum">#55C9FF</color>
+    <color name="sc_night_bass">#B38DFF</color>
+    <color name="sc_night_guitar">#688FFF</color>
+    <color name="sc_night_vocal">#D2A0FF</color>
+    <color name="sc_night_keys">#8AB4FF</color>
+    <color name="sc_night_fx">#8878F4</color>
+    <color name="sc_neon_cyan">#00F4FF</color>
+    <color name="sc_neon_purple">#C16AFF</color>
+    <color name="sc_neon_orange">#FFAE32</color>
+    <color name="sc_neon_green">#A7FC55</color>
+    <color name="sc_neon_pink">#FF579D</color>
+    <color name="sc_panel_deep">#16181F</color>
+    <color name="sc_panel_lift">#272A32</color>
+    <color name="sc_track_border">#444953</color>
+    <color name="sc_night_mute">#FF85B5</color>
+    <color name="sc_night_solo">#B99AFF</color>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SoundCraft</string>
+    <string name="request">צור תוכנת עריכת אודיו. נתחיל במשהו בסיסי: 
+1. יצירת מספר ערוצים וייבוא קבצי קול
+2. הקלטה אל ערוץ
+3. יכולת לעשות split ו-trim לקצוות
+4. שליטה על ווליום של כל ערוץ, ו-fade מקצוות
+5. eq 10 ערוצים לכל ערוץ
+6. ייצוא כקובץ קול בכמה פורמטים פופולאריים, ואפשרות לעשות share מתוך האפליקציה לקובץ הייצוא
+
+
+בהמשך נוסיף עוד דברים, אבל זה כרגע 
+שמור על העיצוב נקי, מקצועי, אינטואיטיבי ומרשים</string>
+    <string name="label">Being built</string>
+    <string name="request_label">What you asked for</string>
+    <string name="building_note">The AI is writing the screens. This screen shows until it is done.</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's theme: design kit v2 (kit_styles.xml) plus anything this app adds here. -->
+    <style name="AppTheme" parent="@style/Kit.Theme" />
+</resources>

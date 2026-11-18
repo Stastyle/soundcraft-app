@@ -1,0 +1,17 @@
+{
+  "schema": "touchless.studio.project\/1",
+  "name": "SoundCraft",
+  "package": "com.touchless.studio.soundcraftf6220f",
+  "version_code": 65,
+  "version_name": "1.0",
+  "min_sdk": 26,
+  "target_sdk": 35,
+  "icon_color": "#00F0FF",
+  "design": {
+    "seed": "#00F0FF",
+    "personality": "soft",
+    "style": "midnight",
+    "style_notes": "USER-SELECTED TARGET OVERRIDES PREVIOUS NOTES. Match the supplied actual SoundCraft S26 Ultra reference image visually, not its controls: jewel-dark graphite\/navy glass panels, precise luminous cyan and saturated royal purple\/magenta accents, selective vivid orange and acid-green by track, high contrast soft white microtypography, thin metallic bevels, subtly radiant gradients, discrete shadow depth, glowing audio waveforms, LED-like vertical dB meters and fine EQ graph. Premium compact audio DAW, not flat dark material cards. Retain current functional control arrangement, Fold responsiveness, per-track colors and all audio workflows. Verify actual on-phone screenshot against reference.",
+    "theme": "dark"
+  }
+}
