@@ -12,6 +12,7 @@ final class StudioTestIndex {
         "com.touchless.studio.soundcraftf6220f.NavigationUiRegressionTest",
         "com.touchless.studio.soundcraftf6220f.ProjectBundleTest",
         "com.touchless.studio.soundcraftf6220f.ProjectMediaStoreTest",
+        "com.touchless.studio.soundcraftf6220f.RecordingVisualTest",
         "com.touchless.studio.soundcraftf6220f.ResponsiveLayoutTest",
         "com.touchless.studio.soundcraftf6220f.TrackVisualUiTest",
     };

@@ -2,22 +2,12 @@
 
 # SoundCraft
 
-צור תוכנת עריכת אודיו. נתחיל במשהו בסיסי: 
-1. יצירת מספר ערוצים וייבוא קבצי קול
-2. הקלטה אל ערוץ
-3. יכולת לעשות split ו-trim לקצוות
-4. שליטה על ווליום של כל ערוץ, ו-fade מקצוות
-5. eq 10 ערוצים לכל ערוץ
-6. ייצוא כקובץ קול בכמה פורמטים פופולאריים, ואפשרות לעשות share מתוך האפליקציה לקובץ הייצוא
-
-
-בהמשך נוסיף עוד דברים, אבל זה כרגע 
-שמור על העיצוב נקי, מקצועי, אינטואיטיבי ומרשים
+Continue development of the existing SoundCraft multi-track audio DAW copied from the user's Samsung S26 Ultra, preserving the exact source code, premium graphite/cyan/violet design, project library with portable import/export, audio engine, multitrack mixing, and tests. Target: Samsung Galaxy Z Fold8 Ultra inner and cover displays.
 
 | | |
 |---|---|
 | Package | `com.touchless.studio.soundcraftf6220f` |
-| Version | 1.0 (build 65) |
+| Version | 1.0 (build 72) |
 
 ## Build
 

@@ -174,9 +174,76 @@ public class AudioEngine {
         return levels;
     }
 
+    /**
+     * Measured microphone PCM16 input telemetry. No simulated animation or FFT bins.
+     * 1024-frame waveform windows coalesce dynamically, retaining the complete take
+     * in bounded memory while the recording grows.
+     */
+    public static final class RecordingTelemetry {
+        private final ArrayList<Float> peaks=new ArrayList<>();
+        private long frames=0,binFrames=1024,partialFrames=0;
+        private float partialPeak=0;
+        private float rms=0,peak=0;
+        private long clippedSamples=0;
+        private float allTimePeak=0;
+        public static final class Snapshot {
+            public final long frames,clippedSamples;
+            public final float rms,peak,highestPeak;
+            public final float[] waveform;
+            Snapshot(long frameCount,float rms,float peak,float highest,
+                long clipped,float[] waveform){
+                this.frames=frameCount;this.rms=rms;this.peak=peak;
+                this.highestPeak=highest;this.clippedSamples=clipped;this.waveform=waveform;
+            }
+            public double elapsedSeconds(){return frames/(double)RATE;}
+            public boolean clipped(){return clippedSamples>0;}
+            public float peakDb(){return dbfs(peak);}
+            public float rmsDb(){return dbfs(rms);}
+        }
+        /** Called on the AudioRecord worker, never on the main thread. */
+        public synchronized void accept(short[] samples,int length){
+            if(samples==null||length<0||length>samples.length)
+                throw new IllegalArgumentException("Invalid PCM buffer");
+            if(length==0)return;
+            double energy=0;
+            float windowPeak=0;
+            long clipping=0;
+            for(int i=0;i<length;i++){
+                float normalized=Math.abs((int)samples[i])/32768f;
+                energy+=normalized*normalized;
+                windowPeak=Math.max(windowPeak,normalized);
+                if(Math.abs((int)samples[i])>=32760)clipping++;
+                partialPeak=Math.max(partialPeak,normalized);
+                partialFrames++;
+                if(partialFrames>=binFrames){
+                    peaks.add(partialPeak);
+                    partialPeak=0;
+                    partialFrames=0;
+                    if(peaks.size()>8192){
+                        for(int k=0;k<4096;k++)
+                            peaks.set(k,Math.max(peaks.get(k*2),peaks.get(k*2+1)));
+                        peaks.subList(4096,peaks.size()).clear();
+                        binFrames*=2;
+                    }
+                }
+            }
+            frames+=length;
+            peak=windowPeak;
+            rms=(float)Math.sqrt(energy/length);
+            allTimePeak=Math.max(allTimePeak,windowPeak);
+            clippedSamples+=clipping;
+        }
+        public synchronized Snapshot snapshot(){
+            float[] levels=new float[peaks.size()+(partialFrames>0?1:0)];
+            for(int i=0;i<peaks.size();i++)levels[i]=peaks.get(i);
+            if(partialFrames>0)levels[levels.length-1]=partialPeak;
+            return new Snapshot(frames,rms,peak,allTimePeak,clippedSamples,levels);
+        }
+    }
     public static class Recorder {
         private final AudioRecord recorder;
         private final File file;
+        private final RecordingTelemetry telemetry=new RecordingTelemetry();
         private Thread worker;
         private final AtomicBoolean running=new AtomicBoolean(false);
         private volatile Exception error;
@@ -190,7 +257,8 @@ public class AudioEngine {
         }
         public void start() throws Exception {
             recorder.startRecording();
-            if(recorder.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("Microphone cannot start");
+            if(recorder.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)
+                throw new IOException("Microphone cannot start");
             running.set(true);
             worker=new Thread(()->{
                 short[] samples=new short[2048];
@@ -198,11 +266,18 @@ public class AudioEngine {
                 try(BufferedOutputStream stream=new BufferedOutputStream(new FileOutputStream(file))){
                     while(running.get()){
                         int n=recorder.read(samples,0,samples.length);
-                        if(n<0){throw new IOException("Microphone error "+n);}
-                        for(int i=0;i<n;i++){raw[2*i]=(byte)samples[i];raw[2*i+1]=(byte)(samples[i]>>8);}
-                        if(n>0)stream.write(raw,0,n*2);
+                        if(n<0)throw new IOException("Microphone error "+n);
+                        if(n==0)continue;
+                        for(int i=0;i<n;i++){
+                            raw[2*i]=(byte)samples[i];
+                            raw[2*i+1]=(byte)(samples[i]>>8);
+                        }
+                        stream.write(raw,0,n*2);
+                        // Update the visual progress only AFTER the samples were accepted.
+                        telemetry.accept(samples,n);
                     }
                 }catch(Exception ex){error=ex;}
+                finally{running.set(false);}
             },"SoundCraft recorder");
             worker.start();
         }
@@ -211,12 +286,16 @@ public class AudioEngine {
             try{recorder.stop();}catch(Exception ignored){}
             if(worker!=null)worker.join(2500);
             recorder.release();
+            if(worker!=null&&worker.isAlive())
+                throw new IOException("Recording worker did not finish writing");
             if(error!=null)throw error;
             long frames=file.length()/2;
             if(frames==0)throw new IOException("Nothing was recorded");
             return new AudioData(file.getAbsolutePath(),frames);
         }
-        public long elapsedFrames(){return file.length()/2;}
+        public long elapsedFrames(){return telemetry.snapshot().frames;}
+        public RecordingTelemetry.Snapshot snapshot(){return telemetry.snapshot();}
+        public Exception error(){return error;}
     }
 
     private static class Biquad {

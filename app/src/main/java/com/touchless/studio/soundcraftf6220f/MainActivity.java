@@ -80,6 +80,22 @@ public class MainActivity extends Activity {
     private ScrollView workScroll;
     private TextView timeView,statusView,tempoView;
     private ImageButton recordButton,playButton;
+    private LinearLayout recordingStrip;
+    private TextView recordingState,recordingTime,recordingLevels,recordingClipWarning;
+    private DbMeterView recordingInputMeter;
+    private final Runnable recordingTicker=new Runnable(){
+        @Override public void run(){
+            if(!recording||recorder==null)return;
+            AudioEngine.Recorder active=recorder;
+            AudioEngine.RecordingTelemetry.Snapshot snapshot=active.snapshot();
+            if(active.error()!=null){
+                message("Microphone error · finalizing recording");
+                toggleRecord();return;
+            }
+            updateLiveRecording(snapshot);
+            main.postDelayed(this,95);
+        }
+    };
     private final ArrayList<TimelineView> timelines=new ArrayList<>();
     private final ArrayList<SoundBarsView> soundBars=new ArrayList<>();
     private final Map<Integer,ArrayList<DbMeterView>> dbChannelMeters=new HashMap<>();
@@ -240,9 +256,12 @@ public class MainActivity extends Activity {
         if(recordButton!=null){
             recordButton.setImageResource(recording?R.drawable.sc_ic_stop:R.drawable.sc_ic_rec);
             recordButton.setContentDescription(recording?"Stop recording":"Record to selected track");
-            recordButton.setImageTintList(ColorStateList.valueOf(
-                getColor(recording?R.color.sc_neon_pink:R.color.sc_night_text)));
+            recordButton.setImageTintList(ColorStateList.valueOf(0xFFFFF6F7));
+            recordButton.setBackground(jewel(12,recording?0xFFFF3853:0xFFE73550));
+            recordButton.setAlpha(1f);
         }
+        if(recordingStrip!=null)recordingStrip.setVisibility(recording?View.VISIBLE:View.GONE);
+        if(timeView!=null)timeView.setTextColor(recording?0xFFFF8DA0:ink);
     }
     private void btnRow(LinearLayout parent,Button... btns){
         LinearLayout row=horizontal();row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -583,10 +602,12 @@ public class MainActivity extends Activity {
         playButton=iconButton(R.drawable.sc_ic_play,"Play project",true,this::togglePlay);
         fixedTransport.addView(playButton,lp(46,46));
         ImageButton stop=iconButton(R.drawable.sc_ic_stop,"Stop playback",false,()->{
-            audio.stopPlayback();updateTransportIcons();
+            if(recording)toggleRecord();
+            else{audio.stopPlayback();updateTransportIcons();}
         });
         fixedTransport.addView(stop,lp(46,46));
         recordButton=iconButton(R.drawable.sc_ic_rec,"Record to selected track",false,this::toggleRecord);
+        recordButton.setBackground(jewel(12,0xFFEE3753));
         fixedTransport.addView(recordButton,lp(46,46));
         timeView=text(clock(cursor),14,true,ink);
         timeView.setGravity(Gravity.CENTER);timeView.setTypeface(Typeface.create("monospace",Typeface.BOLD));
@@ -636,7 +657,103 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams fp=lp(-1,cover?91:52);
         fp.leftMargin=d(5);fp.rightMargin=d(5);fp.topMargin=d(4);
         root.addView(fixedTransport,fp);
+        createRecordingStrip();
         updateTransportIcons();updateUndoButtons();updateLoopControls();
+    }
+
+    private void createRecordingStrip(){
+        recordingStrip=horizontal();
+        recordingStrip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        recordingStrip.setGravity(Gravity.CENTER_VERTICAL);
+        recordingStrip.setBackground(glass(12,0xFFFF536D,true));
+        recordingStrip.setPadding(d(8),d(4),d(8),d(4));
+        recordingStrip.setContentDescription("Live microphone recording and input dBFS meter");
+        LinearLayout label=vertical();
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        recordingState=text("● REC",13,true,0xFFFF6981);
+        recordingState.setContentDescription("Recording in progress");
+        recordingTime=text("00:00.00",13,true,ink);
+        recordingTime.setTypeface(Typeface.create("monospace",Typeface.BOLD));
+        label.addView(recordingState,lp(-1,23));
+        label.addView(recordingTime,lp(-1,25));
+        recordingStrip.addView(label,lp(91,-1));
+        LinearLayout stats=vertical();
+        stats.setGravity(Gravity.CENTER_VERTICAL);
+        recordingLevels=text("RMS −∞ dBFS  ·  PEAK −∞ dBFS",11,true,ink);
+        recordingLevels.setContentDescription("Recording input RMS and peak dBFS");
+        recordingLevels.setSingleLine();recordingLevels.setEllipsize(TextUtils.TruncateAt.END);
+        stats.addView(recordingLevels,lp(-1,24));
+        recordingClipWarning=text("NO CLIP",12,true,0xFF67E5AE);
+        recordingClipWarning.setContentDescription("No input clipping");
+        stats.addView(recordingClipWarning,lp(-1,24));
+        recordingStrip.addView(stats,new LinearLayout.LayoutParams(0,-1,1));
+        recordingInputMeter=new DbMeterView(this,0xFFFF586E,false);
+        recordingInputMeter.setContentDescription("Recording input vertical dBFS meter");
+        recordingStrip.addView(recordingInputMeter,lp(34,70));
+        LinearLayout.LayoutParams panel=lp(-1,78);
+        panel.leftMargin=d(5);panel.rightMargin=d(5);panel.topMargin=d(3);
+        root.addView(recordingStrip,panel);
+        recordingStrip.setVisibility(recording?View.VISIBLE:View.GONE);
+    }
+    private static String dbLabel(float linear){
+        float db=AudioEngine.dbfs(linear);
+        return Float.isInfinite(db)?"−∞":String.format(Locale.US,"%+.1f",db);
+    }
+    private void updateLiveRecording(AudioEngine.RecordingTelemetry.Snapshot snapshot){
+        if(!recording||snapshot==null||tab!=0)return;
+        double progress=snapshot.elapsedSeconds();
+        cursor=recordStart+progress;
+        if(recordingStrip!=null)recordingStrip.setVisibility(View.VISIBLE);
+        if(recordingTime!=null)recordingTime.setText(clock(progress));
+        if(recordingState!=null){
+            boolean bright=(SystemClock.uptimeMillis()/480)%2==0;
+            recordingState.setText(bright?"● RECORDING":"● REC");
+            recordingState.setTextColor(bright?0xFFFF6A82:0xFFE23D56);
+        }
+        if(recordButton!=null)recordButton.setAlpha((SystemClock.uptimeMillis()/480)%2==0?1f:.78f);
+        if(recordingLevels!=null)recordingLevels.setText(
+            "RMS "+dbLabel(snapshot.rms)+" dBFS  ·  PEAK "+dbLabel(snapshot.peak)+" dBFS");
+        if(recordingClipWarning!=null){
+            boolean clipped=snapshot.clipped();
+            recordingClipWarning.setText(clipped?
+                "CLIPPING! · "+snapshot.clippedSamples+" overloaded samples":"NO CLIP · INPUT OK");
+            recordingClipWarning.setTextColor(clipped?0xFFFF5571:0xFF5EF2B3);
+            recordingClipWarning.setContentDescription(clipped?
+                "Input clipping detected":"No input clipping");
+        }
+        if(recordingInputMeter!=null){
+            recordingInputMeter.update(new AudioEngine.MeterLevel(snapshot.rms,snapshot.peak),
+                true,snapshot.clipped());
+        }
+        for(int i=1;i<timelines.size()&&i<=project.tracks.size();i++){
+            ProjectModel.Track target=project.tracks.get(i-1);
+            timelines.get(i).setLiveRecording(recordStart,
+                target.id==recordTrackId?snapshot:null);
+        }
+        extendTimelineForRecording(cursor);
+        drawPositions();
+        if(timeView!=null)timeView.setText(clock(cursor));
+    }
+    private void extendTimelineForRecording(double endSeconds){
+        if(zoomScroll==null||timelineCanvas==null||endSeconds<0)return;
+        int required=(int)Math.ceil((endSeconds+2.5)*pixelsPerSecond*
+            getResources().getDisplayMetrics().density);
+        if(required>editorWidth){
+            editorWidth=Math.min(d(48000),required+d(30));
+            android.view.ViewGroup.LayoutParams canvasParams=timelineCanvas.getLayoutParams();
+            canvasParams.width=editorWidth;timelineCanvas.setLayoutParams(canvasParams);
+            for(TimelineView t:timelines){
+                android.view.ViewGroup.LayoutParams params=t.getLayoutParams();
+                params.width=editorWidth;t.setLayoutParams(params);
+            }
+        }
+        int playheadPx=(int)(endSeconds*pixelsPerSecond*
+            getResources().getDisplayMetrics().density);
+        int viewport=zoomScroll.getWidth();
+        if(viewport>0){
+            int expected=Math.max(0,playheadPx-viewport+d(54));
+            if(zoomScroll.getScrollX()<expected)zoomScroll.scrollTo(expected,0);
+        }
     }
 
     private void updateUndoButtons(){
@@ -688,6 +805,7 @@ public class MainActivity extends Activity {
         boolean preserve=(previous==0 && n==0 && zoomScroll!=null);
         int savedX=preserve?zoomScroll.getScrollX():0;
         int savedY=preserve&&workScroll!=null?workScroll.getScrollY():0;
+        if(recording&&n!=0){message("Stop recording before leaving the editor");return;}
         tab=n;
         if(n==4)audio.stopPlayback();
         if(n==2 && n!=previous)audio.stopPlayback();
@@ -702,6 +820,7 @@ public class MainActivity extends Activity {
         zoomScroll=null;timelineCanvas=null;
         if(projectBarView!=null)projectBarView.setVisibility(tab==4?View.GONE:View.VISIBLE);
         if(fixedTransport!=null)fixedTransport.setVisibility(tab==4?View.GONE:View.VISIBLE);
+        if(recordingStrip!=null)recordingStrip.setVisibility(recording&&tab==0?View.VISIBLE:View.GONE);
         if(undoButton!=null)undoButton.setVisibility(tab==4?View.GONE:View.VISIBLE);
         if(redoButton!=null)redoButton.setVisibility(tab==4?View.GONE:View.VISIBLE);
         if(tab==4){
@@ -1099,7 +1218,7 @@ public class MainActivity extends Activity {
         grid.addView(rail,lp(editorRailWidth,-2));
         grid.addView(zoomScroll,new LinearLayout.LayoutParams(0,-2,1));
         timelineCard.addView(grid,new LinearLayout.LayoutParams(-1,-2));
-        if(project.duration()<.01){
+        if(project.duration()<.01&&!recording){
             space(timelineCard,9);
             TextView empty=text("Import a file or record on a track to get started.",13,false,subtle);
             empty.setGravity(Gravity.CENTER);empty.setPadding(d(6),d(12),d(6),d(12));
@@ -1607,14 +1726,17 @@ public class MainActivity extends Activity {
     }
     private void styleRailLane(LinearLayout lane,ProjectModel.Track t){
         int color=TrackPalette.colorFor(t);
-        lane.setBackground(glass(9,color,t.id==selectedTrackId));
+        boolean activeCapture=recording&&t.id==recordTrackId;
+        lane.setBackground(glass(9,activeCapture?0xFFFF536C:color,
+            activeCapture||t.id==selectedTrackId));
         lane.setElevation(t.id==selectedTrackId?d(2):d(.5f));
         if(lane.getChildCount()<2)return;
         TextView name=(TextView)lane.getChildAt(0);
-        String title=(project.armedTrackId==t.id?"● ":"▏")+t.name;
+        String title=(activeCapture?"● REC · ":
+            project.armedTrackId==t.id?"● ":"▏")+t.name;
         SpannableString sp=new SpannableString(title);
-        sp.setSpan(new ForegroundColorSpan(color),0,title.indexOf(t.name),
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sp.setSpan(new ForegroundColorSpan(activeCapture?0xFFFF617B:color),
+            0,title.indexOf(t.name),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         name.setText(sp);name.setTextColor(ink);
         LinearLayout controls=(LinearLayout)lane.getChildAt(1);
         for(int i=0;i<2;i++){
@@ -1964,15 +2086,37 @@ public class MainActivity extends Activity {
     }
     private void toggleRecord(){
         if(recording){
+            main.removeCallbacks(recordingTicker);
+            AudioEngine.Recorder capture=recorder;
+            recording=false;
+            recorder=null;
+            double end=cursor;
             try{
-                AudioEngine.AudioData data=recorder.stop();
+                if(capture==null)throw new IOException("Recording device disappeared");
+                AudioEngine.RecordingTelemetry.Snapshot finalStats=capture.snapshot();
+                end=recordStart+finalStats.elapsedSeconds();
+                AudioEngine.AudioData data=capture.stop();
                 File projectRecording=ProjectMediaStore.adoptAudio(this,project,data.file,"Recording");
                 ProjectModel.Track dest=project.track(recordTrackId);
                 if(dest==null)dest=project.addTrack();
-                ProjectModel.Clip clip=project.addClip(dest,projectRecording.getAbsolutePath(),"Recording "+(dest.clips.size()+1),data.frames,recordStart);
-                selectedTrackId=dest.id;selectedClipId=clip.id;recording=false;recorder=null;save();setTab(0);
-                message("Recording added to "+dest.name);
-            }catch(Exception ex){recording=false;recorder=null;message("Recording error: "+ex.getMessage());setTab(0);}
+                ProjectModel.Clip clip=project.addClip(dest,projectRecording.getAbsolutePath(),
+                    "Recording "+(dest.clips.size()+1),data.frames,recordStart);
+                selectedTrackId=dest.id;selectedClipId=clip.id;
+                cursor=recordStart+data.frames/(double)ProjectModel.RATE;
+                save();setTab(0);
+                String outcome="Recording saved · "+clock(data.frames/(double)ProjectModel.RATE);
+                if(finalStats.clipped())outcome+=" · INPUT CLIPPED!";
+                message(outcome);
+            }catch(Exception ex){
+                cursor=end;
+                setTab(0);
+                message("Recording error: "+ex.getMessage());
+            }finally{
+                if(recordingInputMeter!=null)recordingInputMeter.update(null,false,false);
+                updateTransportIcons();
+                updateRailAppearance();
+                drawPositions();
+            }
             return;
         }
         if(busy){message("Finish current operation first");return;}
@@ -1985,9 +2129,25 @@ public class MainActivity extends Activity {
             if(target==null)target=track();
             recordTrackId=target==null?project.addTrack().id:target.id;
             recordStart=project.snapTime(cursor);
-            recorder=new AudioEngine.Recorder(this);recorder.start();
-            recording=true;setTab(0);message("Recording… Tap the Stop icon to finish");
-        }catch(Exception ex){recording=false;message("Cannot record: "+ex.getMessage());}
+            cursor=recordStart;
+            recorder=new AudioEngine.Recorder(this);
+            recorder.start();
+            recording=true;
+            selectedTrackId=recordTrackId;
+            selectedClipId=-1;
+            setTab(0);
+            updateTransportIcons();
+            updateRailAppearance();
+            updateLiveRecording(recorder.snapshot());
+            main.removeCallbacks(recordingTicker);
+            main.postDelayed(recordingTicker,95);
+            info("● RECORDING · Live input dBFS and waveform · tap REC or STOP to finish");
+        }catch(Exception ex){
+            main.removeCallbacks(recordingTicker);
+            recording=false;recorder=null;
+            updateTransportIcons();
+            message("Cannot record: "+ex.getMessage());
+        }
     }
     @Override public void onRequestPermissionsResult(int req,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(req,permissions,grants);
@@ -2376,9 +2536,21 @@ public class MainActivity extends Activity {
         audio.stopPlayback();
     }
     @Override protected void onDestroy(){
+        main.removeCallbacks(recordingTicker);
         audio.stopPlayback();
         if(recording&&recorder!=null){
-            try{recorder.stop();}catch(Exception ignored){}
+            try{
+                AudioEngine.AudioData data=recorder.stop();
+                ProjectModel.Track t=project.track(recordTrackId);
+                if(t!=null&&data.frames>0){
+                    File stored=ProjectMediaStore.adoptAudio(this,project,data.file,"Recording");
+                    project.addClip(t,stored.getAbsolutePath(),"Recovered take",data.frames,recordStart);
+                    project.save(this);
+                }
+            }catch(Exception problem){
+                android.util.Log.e("SoundCraft","Recording recovery on Activity destroy",problem);
+            }
+            recording=false;recorder=null;
         }
         super.onDestroy();
     }

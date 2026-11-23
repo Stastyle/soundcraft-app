@@ -79,6 +79,20 @@ public class TimelineView extends View {
     private boolean loopEnabled=false;
     public void setLoop(double a,double b,boolean on){loopA=a;loopB=b;loopEnabled=on;invalidate();}
     private double playhead=0;
+    private boolean liveRecording=false,liveClipped=false;
+    private double liveStart=0,liveLength=0;
+    private float[] liveWaveform=new float[0];
+    /** Ephemeral recording visualization; the saved clip is created only on Stop. */
+    public void setLiveRecording(double start,AudioEngine.RecordingTelemetry.Snapshot snapshot){
+        liveRecording=snapshot!=null;
+        if(snapshot!=null){
+            liveStart=start;liveLength=snapshot.elapsedSeconds();
+            liveWaveform=snapshot.waveform;liveClipped=snapshot.clipped();
+        }else{liveWaveform=new float[0];liveLength=0;liveClipped=false;}
+        invalidate();
+    }
+    public boolean hasLiveRecording(){return liveRecording;}
+    public double liveRecordingEnd(){return liveStart+liveLength;}
     private float pixelsPerSecond;
     private double bpm=120, beatOffset=0;
     private boolean showBeats=true;
@@ -216,6 +230,62 @@ public class TimelineView extends View {
                 }
                 c.restore();
             }
+            if(liveRecording){
+                float startX=(float)(liveStart*pixelsPerSecond);
+                float rightX=(float)((liveStart+liveLength)*pixelsPerSecond);
+                if(startX<w && rightX>=0){
+                    int alertRed=0xFFFF4E67;
+                    int alertLight=0xFFFFA0A9;
+                    float left=Math.max(0,startX+dp(2));
+                    float right=Math.min(w,Math.max(startX+dp(22),rightX-dp(2)));
+                    RectF panel=new RectF(left,dp(3),Math.max(left+dp(6),right),h-dp(3));
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setShader(new LinearGradient(left,0,right,h,
+                        new int[]{0x8B611924,0x883A0E20,0x8B611924},
+                        null,Shader.TileMode.CLAMP));
+                    c.drawRoundRect(panel,dp(6),dp(6),paint);
+                    paint.setShader(null);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setColor(alertRed);paint.setStrokeWidth(dp(1.6f));
+                    c.drawRoundRect(panel,dp(6),dp(6),paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    c.save();c.clipRect(panel);
+                    float mid=h*.56f,amplitude=h*.39f;
+                    // Only render columns visible in the scroll viewport, not the
+                    // entire take (which can extend for tens of minutes).
+                    Rect visible=c.getClipBounds();
+                    float first=Math.max(startX+dp(2),visible.left);
+                    float last=Math.min(rightX-dp(2),visible.right);
+                    float step=Math.max(dp(2.7f),pixelsPerSecond*.015f);
+                    for(float center=first;center<=last && liveWaveform.length>0;center+=step){
+                        float progress=(center-startX)/Math.max(1f,rightX-startX);
+                        int sampleIndex=(int)Math.max(0,Math.min(liveWaveform.length-1,
+                            progress*liveWaveform.length));
+                        float value=liveWaveform[sampleIndex];
+                        float extent=amplitude*Math.max(.035f,Math.min(.98f,
+                            (float)Math.pow(value,.69f)*1.07f));
+                        paint.setStrokeWidth(dp(2.7f));
+                        paint.setColor(0x88FF405C);
+                        c.drawLine(center,mid-extent,center,mid+extent,paint);
+                        paint.setStrokeWidth(dp(1.45f));
+                        paint.setColor(alertLight);
+                        c.drawLine(center,mid-extent,center,mid+extent,paint);
+                    }
+                    paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                    paint.setTextSize(dp(10));
+                    paint.setColor(0xFFFFC4CB);
+                    c.drawText("● REC",startX+dp(7),dp(17),paint);
+                    if(liveClipped){
+                        paint.setColor(0xFFFFE4EA);
+                        paint.setTextSize(dp(9));
+                        c.drawText("CLIP!",startX+dp(7),dp(29),paint);
+                    }
+                    c.restore();
+                    float tipX=Math.min(w,rightX);
+                    paint.setStrokeWidth(dp(2.5f));paint.setColor(alertRed);
+                    c.drawLine(tipX,0,tipX,h,paint);
+                }
+            }
             paint.setColor(grid);paint.setStrokeWidth(dp(1));
             c.drawLine(0,h-dp(1),w,h-dp(1),paint);
         }
@@ -247,6 +317,7 @@ public class TimelineView extends View {
     @Override public boolean onTouchEvent(MotionEvent event){
         float x=event.getX(),y=event.getY();
         int action=event.getActionMasked();
+        if(liveRecording)return true; // Protect the in-progress take from trim/move gestures.
         if(action==MotionEvent.ACTION_DOWN){
             cancelPendingMove();
             grabbed=null;dragMode=0;dragging=false;

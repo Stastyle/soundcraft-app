@@ -10,7 +10,7 @@ android {
         applicationId = "com.touchless.studio.soundcraftf6220f"
         minSdk = 26
         targetSdk = 35
-        versionCode = 65
+        versionCode = 72
         versionName = "1.0"
         testInstrumentationRunner = "com.touchless.studio.soundcraftf6220f.test.StudioTestRunner"
     }
